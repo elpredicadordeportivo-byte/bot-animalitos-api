@@ -25,8 +25,8 @@ CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 VE_TZ = timezone(timedelta(hours=-4))
 CACHE_FILE = os.environ.get("CACHE_FILE", "sorteos_cache.json")
-REFRESH_SECONDS = int(os.environ.get("REFRESH_SECONDS", "600"))  # cada 10 min
-STUCK_REFRESH_SECONDS = 90  # watchdog: si un refresh tarda >90s, se desbloquea
+REFRESH_SECONDS = int(os.environ.get("REFRESH_SECONDS", "600"))
+STUCK_REFRESH_SECONDS = 90
 
 ANIMALES = {
     "0": "Delfín", "00": "Ballena", "01": "Carnero", "02": "Toro",
@@ -58,7 +58,6 @@ def _strip_accents(s: str) -> str:
     )
 
 NAME_TO_NUM = {_strip_accents(name): num for num, name in ANIMALES.items()}
-# Ordenar por longitud descendente para que "pavo real" matchee antes que "pavo"
 NAME_KEYS_SORTED = sorted(NAME_TO_NUM.keys(), key=len, reverse=True)
 
 MAX_NUM_BY_LOTTERY = {
@@ -107,6 +106,10 @@ _state = {
 }
 
 
+def _log(msg: str):
+    print(f"[BOT] {msg}", flush=True)
+
+
 def _norm_num(raw: str) -> str:
     s = raw.strip()
     if s == "00":
@@ -124,8 +127,7 @@ def _valid_for_lottery(num: str, lottery_name: str) -> bool:
         return False
     if num in ("0", "00"):
         return True
-    max_n = MAX_NUM_BY_LOTTERY.get(lottery_name, 75)
-    return int(num) <= max_n
+    return int(num) <= MAX_NUM_BY_LOTTERY.get(lottery_name, 75)
 
 
 def _to_24h(hhmm_ampm: str):
@@ -144,13 +146,11 @@ def _to_24h(hhmm_ampm: str):
 
 def _extract_animal_num(window_text: str, lottery_name: str):
     norm_text = _strip_accents(window_text)
-    # 1) Primero buscar por nombre exacto del animal (más confiable que un número suelto)
     for key in NAME_KEYS_SORTED:
         if re.search(rf"\b{re.escape(key)}\b", norm_text):
             num = NAME_TO_NUM[key]
             if _valid_for_lottery(num, lottery_name):
                 return num
-    # 2) Respaldo: buscar número de 1-2 dígitos
     for m_num in re.finditer(r"(?<!:)\b(00|[0-9]{1,2})\b(?!:)", window_text):
         num = _norm_num(m_num.group(1))
         if _valid_for_lottery(num, lottery_name):
@@ -166,8 +166,8 @@ def _load_cache():
             if isinstance(data, dict) and isinstance(data.get("draws"), list):
                 _state["draws"] = data["draws"]
                 _state["updated_at"] = data.get("updated_at")
-        except Exception:
-            pass
+        except Exception as exc:
+            _log(f"Error cargando cache: {exc}")
 
 
 def _save_cache():
@@ -178,12 +178,12 @@ def _save_cache():
                 f,
                 ensure_ascii=False,
             )
-    except Exception:
-        pass
+    except Exception as exc:
+        _log(f"Error guardando cache: {exc}")
 
 
 def fetch_lottery_from_url(lottery_name: str, url: str, date_iso: str):
-    # timeout=(connect, read) para evitar bloqueos eternos
+    _log(f"GET {lottery_name} -> {url}")
     resp = requests.get(url, headers=HEADERS, timeout=(3, 5))
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
@@ -195,7 +195,6 @@ def fetch_lottery_from_url(lottery_name: str, url: str, date_iso: str):
         m_time = _to_24h(ln)
         if not m_time or m_time in seen_times:
             continue
-        # Buscar en la misma línea, 3 líneas antes y 3 líneas después
         window_before = " ".join(lines[max(0, i - 3):i + 1])
         window_after = " ".join(lines[i:min(len(lines), i + 4)])
         num = _extract_animal_num(window_before, lottery_name) or _extract_animal_num(window_after, lottery_name)
@@ -209,6 +208,7 @@ def fetch_lottery_from_url(lottery_name: str, url: str, date_iso: str):
             "num": num,
             "animal": ANIMALES[num],
         })
+    _log(f"OK {lottery_name} ({url}): HTTP {resp.status_code}, {len(resp.text)} bytes, {len(results)} sorteos")
     return results
 
 
@@ -221,7 +221,9 @@ def fetch_lottery(lottery_name: str, urls: list, date_iso: str):
                 return lottery_name, res, url, None
             url_errors.append(f"{url}: sin coincidencias")
         except Exception as exc:
-            url_errors.append(f"{url}: {type(exc).__name__}: {exc}")
+            err_msg = f"{url}: {type(exc).__name__}: {exc}"
+            _log(f"ERROR {lottery_name} -> {err_msg}")
+            url_errors.append(err_msg)
     return lottery_name, [], None, " | ".join(url_errors)
 
 
@@ -236,12 +238,12 @@ def refresh_draws():
 
     now_ve = datetime.now(VE_TZ)
     date_iso = now_ve.strftime("%Y-%m-%d")
+    _log(f"Iniciando barrido para {date_iso}...")
     collected = []
     errors = []
     sources_used = {}
 
     try:
-        # Ejecutar las 3 loterías en paralelo para terminar en segundos
         with ThreadPoolExecutor(max_workers=3) as executor:
             futures = [
                 executor.submit(fetch_lottery, lot_name, urls, date_iso)
@@ -274,7 +276,9 @@ def refresh_draws():
             if sources_used:
                 _state["last_source"].update(sources_used)
             _save_cache()
+        _log(f"Barrido terminado: {len(collected)} nuevos, {len(_state['draws'])} total")
     except Exception as exc:
+        _log(f"Fallo general: {type(exc).__name__}: {exc}")
         with _lock:
             _state["last_attempt_at"] = now_ve.isoformat()
             _state["last_error"] = f"{type(exc).__name__}: {exc}"
@@ -304,6 +308,31 @@ def health():
             "last_source": _state["last_source"],
             "last_error": _state["last_error"],
         })
+
+
+@app.route("/debug")
+def debug_sources():
+    """Prueba cada URL en vivo y muestra qué responde."""
+    date_iso = datetime.now(VE_TZ).strftime("%Y-%m-%d")
+    report = {}
+    for lot_name, urls in SOURCES.items():
+        report[lot_name] = []
+        for url in urls:
+            try:
+                resp = requests.get(url, headers=HEADERS, timeout=(3, 5))
+                res = fetch_lottery_from_url(lot_name, url, date_iso) if resp.ok else []
+                report[lot_name].append({
+                    "url": url,
+                    "status": resp.status_code,
+                    "bytes": len(resp.text),
+                    "draws_found": len(res),
+                })
+            except Exception as exc:
+                report[lot_name].append({
+                    "url": url,
+                    "error": f"{type(exc).__name__}: {exc}",
+                })
+    return jsonify(report)
 
 
 @app.route("/api/sorteos")
