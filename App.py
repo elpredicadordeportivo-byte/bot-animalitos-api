@@ -338,11 +338,21 @@ def debug_sources():
 @app.route("/api/sorteos")
 def api_sorteos():
     with _lock:
-        return jsonify({
+        has_draws = bool(_state["draws"])
+    if not has_draws:
+        _load_cache()
+        with _lock:
+            has_draws = bool(_state["draws"])
+    if not has_draws:
+        refresh_draws()
+    with _lock:
+        resp = jsonify({
             "updated_at": _state["updated_at"],
             "count": len(_state["draws"]),
             "draws": _state["draws"],
         })
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
 
 
 @app.route("/api/actualizar", methods=["POST", "GET"])
