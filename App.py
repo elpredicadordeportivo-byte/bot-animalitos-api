@@ -226,7 +226,17 @@ def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str
     results.sort(key=lambda r: r["time"])
     return results
 
-
+def _load_cache():
+    try:
+        if os.path.exists(CACHE_FILE):
+            with open(CACHE_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and data.get("draws"):
+                _state["draws"] = data["draws"]
+                _state["updated_at"] = data.get("updated_at")
+                _log(f"Cache cargado: {len(_state['draws'])} sorteos")
+    except Exception as exc:
+        _log(f"Error cargando cache: {exc}")
 def _save_cache():
     try:
         with open(CACHE_FILE, "w", encoding="utf-8") as f:
