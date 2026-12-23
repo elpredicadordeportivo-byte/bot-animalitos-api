@@ -237,6 +237,7 @@ def _load_cache():
                 _log(f"Cache cargado: {len(_state['draws'])} sorteos")
     except Exception as exc:
         _log(f"Error cargando cache: {exc}")
+        
 def _save_cache():
     try:
         with open(CACHE_FILE, "w", encoding="utf-8") as f:
