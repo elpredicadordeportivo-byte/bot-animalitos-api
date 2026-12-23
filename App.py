@@ -188,7 +188,7 @@ def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str
         if not m_time or m_time in seen_times or m_time > now_hhmm:
             continue
         # Leer número al inicio de "11 Gato"
-        m_num = re.match(r"^(00|[0-9]{1,2})", info_txt)
+        m_num = re.match(r"^(00|[0-9]{1,2})\b", info_txt)
         if m_num:
             num = _norm_num(m_num.group(1))
             if not _valid_for_lottery(num, lottery_name):
