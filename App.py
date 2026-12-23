@@ -241,7 +241,7 @@ def fetch_lottery(lottery_name: str, urls: list, date_iso: str, now_hhmm: str):
             resp = requests.get(url, headers=HEADERS, timeout=(3, 5))
             resp.raise_for_status()
             res = _parse_strict_dom(resp.text, lottery_name, date_iso, now_hhmm)
-            _log(f"STRICT {lottery_name} ({url}): HTTP {resp.status_code}, {len(res)} verificados, len={len(resp.text)}, has_cw={'counter-wrapper' in resp.text}")
+            _log(f"STRICT {lottery_name} ({url}): HTTP {resp.status_code}, {len(res)} verificados, len={len(resp.text)}, has_cw={'counter-wrapper' in resp.text}, has_gato={'Gato' in resp.text}")
             if res:
                 return lottery_name, res, url, None
             url_errors.append(f"{url}: 0 coincidencias estrictas")
