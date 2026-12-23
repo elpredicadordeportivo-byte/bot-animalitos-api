@@ -67,15 +67,9 @@ MAX_NUM_BY_LOTTERY = {
 }
 
 SOURCES = {
-    "Lotto Activo": [
-        "https://www.lottoresultados.com/resultados/animalitos/lotto-activo",
-    ],
-    "La Granjita": [
-        "https://www.lottoresultados.com/resultados/animalitos/la-granjita",
-    ],
-    "Guácharo Activo": [
-        "https://www.lottoresultados.com/resultados/animalitos/guacharo-activo",
-    ],
+    "Lotto Activo": ["https://lotoven.com/animalitos/"],
+    "La Granjita": ["https://lotoven.com/animalitos/"],
+    "Guácharo Activo": ["https://lotoven.com/animalitos/"],
 }
 
 HEADERS = {
@@ -164,13 +158,25 @@ def _extract_exact_animal(block_text: str, lottery_name: str):
 
 def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str):
     """
-    Parser flexible y estricto para lottoresultados.com:
-      1) Intenta primero div.counter-wrapper (span.info + span.horario).
-      2) Si la página sirve otra variante HTML sin counter-wrapper (has_cw=False),
-         busca bloques pequeños (col-6, card, div, li, tr, a) que contengan
-         EXACTAMENTE una hora AM/PM y un único animal válido.
+    Parser por sección para https://lotoven.com/animalitos/
+    Recorta ÚNICAMENTE el bloque HTML que corresponde a la lotería solicitada
+    (ej. "Resultados Guacharo Activo") hasta el siguiente "Resultados ..."
+    para no mezclar loterías ni incluir El Guacharito Millonario.
     """
-    soup = BeautifulSoup(html, "html.parser")
+    target_key = _strip_accents(lottery_name)  # "lotto activo", "la granjita", "guacharo activo"
+    # Buscar inicio de sección "Resultados <lottery_name>"
+    norm_html = _strip_accents(html)
+    m_start = re.search(rf"resultados\s+{re.escape(target_key)}\b", norm_html)
+    if m_start:
+        start_pos = m_start.start()
+        # Buscar siguiente encabezado "Resultados " para cortar la sección
+        m_next = re.search(r"resultados\s+[a-z]", norm_html[m_start.end() + 20:])
+        end_pos = (m_start.end() + 20 + m_next.start()) if m_next else min(len(html), start_pos + 25000)
+        section_html = html[start_pos:end_pos]
+    else:
+        section_html = html
+
+    soup = BeautifulSoup(section_html, "html.parser")
     results = []
     seen_times = set()
 
@@ -198,18 +204,7 @@ def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str
         })
         return True
 
-    # 1) Selector exacto counter-wrapper
-    for card in soup.select("div.counter-wrapper"):
-        info_el = card.select_one("span.info")
-        time_el = card.select_one("span.horario") or card.select_one("span.info2")
-        if info_el and time_el:
-            _try_add(info_el.get_text(" ", strip=True), time_el.get_text(" ", strip=True))
-
-    if results:
-        results.sort(key=lambda r: r["time"])
-        return results
-
-    # 2) Fallback: bloques pequeños que tengan una sola hora AM/PM y un solo animal válido
+    # Buscar bloques pequeños dentro de la sección con EXACTAMENTE 1 hora AM/PM y 1 animal válido
     time_re = re.compile(r"\b(0?[1-9]|1[0-2]):([0-5][0-9])\s*(AM|PM|a\.m\.|p\.m\.)", re.I)
     for el in soup.find_all(["div", "li", "tr", "article", "section", "a"]):
         txt = el.get_text(" ", strip=True)
@@ -219,12 +214,12 @@ def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str
         if len(times) != 1:
             continue
         raw_time = f"{times[0][0]}:{times[0][1]} {times[0][2]}"
-        # Quitar la hora del texto antes de buscar el animal
         info_only = time_re.sub(" ", txt).strip()
         _try_add(info_only, raw_time)
 
     results.sort(key=lambda r: r["time"])
     return results
+
 
 def _load_cache():
     try:
@@ -237,7 +232,8 @@ def _load_cache():
                 _log(f"Cache cargado: {len(_state['draws'])} sorteos")
     except Exception as exc:
         _log(f"Error cargando cache: {exc}")
-        
+
+
 def _save_cache():
     try:
         with open(CACHE_FILE, "w", encoding="utf-8") as f:
