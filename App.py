@@ -158,25 +158,42 @@ def _extract_exact_animal(block_text: str, lottery_name: str):
 
 def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str):
     """
-    Parser por sección para https://lotoven.com/animalitos/
-    Recorta ÚNICAMENTE el bloque HTML que corresponde a la lotería solicitada
-    (ej. "Resultados Guacharo Activo") hasta el siguiente "Resultados ..."
-    para no mezclar loterías ni incluir El Guacharito Millonario.
+    Parser exacto por sección usando BeautifulSoup para https://lotoven.com/animalitos/
+    No mezcla loterías ni incluye El Guacharito Millonario.
     """
+    full_soup = BeautifulSoup(html, "html.parser")
     target_key = _strip_accents(lottery_name)  # "lotto activo", "la granjita", "guacharo activo"
-    # Buscar inicio de sección "Resultados <lottery_name>"
-    norm_html = _strip_accents(html)
-    m_start = re.search(rf"resultados\s+{re.escape(target_key)}\b", norm_html)
-    if m_start:
-        start_pos = m_start.start()
-        # Buscar siguiente encabezado "Resultados " para cortar la sección
-        m_next = re.search(r"resultados\s+[a-z]", norm_html[m_start.end() + 20:])
-        end_pos = (m_start.end() + 20 + m_next.start()) if m_next else min(len(html), start_pos + 25000)
-        section_html = html[start_pos:end_pos]
-    else:
-        section_html = html
 
-    soup = BeautifulSoup(section_html, "html.parser")
+    # Buscar el encabezado exacto de la sección (ej. "Resultados Guacharo Activo")
+    section_root = None
+    for tag in full_soup.find_all(["h1", "h2", "h3", "h4", "h5", "div", "p"]):
+        t = _strip_accents(tag.get_text(" ", strip=True))
+        if t == f"resultados {target_key}" or t == target_key:
+            # Subir al contenedor padre que tenga al menos 1 hora AM/PM
+            cand = tag.parent
+            for _ in range(4):
+                if cand and re.search(r"\b(0?[1-9]|1[0-2]):[0-5][0-9]\s*(AM|PM)\b", cand.get_text(" "), re.I):
+                    # Verificar que no sea el contenedor global con otra lotería
+                    ct = _strip_accents(cand.get_text(" "))
+                    if sum(1 for k in ["lotto activo", "la granjita", "guacharo activo"] if f"resultados {k}" in ct) <= 1:
+                        section_root = cand
+                        break
+                if cand:
+                    cand = cand.parent
+            if section_root:
+                break
+
+    if not section_root:
+        # Fallback: buscar cualquier elemento que empiece con "Resultados <lottery_name>"
+        for tag in full_soup.find_all(["div", "section"]):
+            t = _strip_accents(tag.get_text(" ", strip=True))
+            if len(t) < 2500 and f"resultados {target_key}" in t and sum(1 for k in ["lotto activo", "la granjita", "guacharo activo"] if f"resultados {k}" in t) == 1:
+                section_root = tag
+                break
+
+    if not section_root:
+        return []
+
     results = []
     seen_times = set()
 
@@ -204,9 +221,8 @@ def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str
         })
         return True
 
-    # Buscar bloques pequeños dentro de la sección con EXACTAMENTE 1 hora AM/PM y 1 animal válido
     time_re = re.compile(r"\b(0?[1-9]|1[0-2]):([0-5][0-9])\s*(AM|PM|a\.m\.|p\.m\.)", re.I)
-    for el in soup.find_all(["div", "li", "tr", "article", "section", "a"]):
+    for el in section_root.find_all(["div", "li", "tr", "article", "section", "a"]):
         txt = el.get_text(" ", strip=True)
         if not txt or len(txt) > 90:
             continue
