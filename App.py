@@ -170,30 +170,37 @@ def _extract_exact_animal(block_text: str, lottery_name: str):
 
 def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str):
     """
-    Empareja cada hora ÚNICAMENTE con el animal que vive dentro del MISMO
-    elemento HTML compacto (tr, li, article o div con exactamente 1 hora).
+    Parser EXACTO para las tarjetas reales:
+      <div class="counter-wrapper">
+        <span class="info ...">11 Gato</span>
+        <span class="info2 horario">12:00 PM</span>
+      </div>
+    Empareja únicamente el span.info y span.horario de la MISMA tarjeta.
     """
     soup = BeautifulSoup(html, "html.parser")
-    # Eliminar menús, headers y footers para no leer títulos
-    for tag in soup(["script", "style", "header", "nav", "footer"]):
-        tag.decompose()
-
     results = []
     seen_times = set()
-    candidates = soup.find_all(["tr", "li", "article", "div"])
-    for el in candidates:
-        txt = el.get_text(" ", strip=True)
-        if not txt or len(txt) > 90:
+
+    # 1) Selector exacto verificado desde la página real
+    cards = soup.select("div.counter-wrapper")
+    for card in cards:
+        info_el = card.select_one("span.info")
+        time_el = card.select_one("span.horario") or card.select_one("span.info2")
+        if not info_el or not time_el:
             continue
-        times = TIME_RE.findall(txt)
-        if len(times) != 1:
+        info_txt = info_el.get_text(" ", strip=True)
+        time_txt = time_el.get_text(" ", strip=True)
+        m_time = _to_24h(time_txt)
+        if not m_time or m_time in seen_times or m_time > now_hhmm:
             continue
-        m_time = _to_24h(txt)
-        if not m_time or m_time in seen_times:
-            continue
-        if m_time > now_hhmm:
-            continue
-        num = _extract_exact_animal(txt, lottery_name)
+        # Leer número al inicio de "11 Gato"
+        m_num = re.match(r"^(00|[0-9]{1,2})", info_txt)
+        if m_num:
+            num = _norm_num(m_num.group(1))
+            if not _valid_for_lottery(num, lottery_name):
+                num = None
+        else:
+            num = _extract_exact_animal(info_txt, lottery_name)
         if not num:
             continue
         seen_times.add(m_time)
