@@ -48,14 +48,35 @@ ANIMALES = {
     "75": "Guácharo",
 }
 
-SOURCES = [
-    ("Lotto Activo", "https://www.loteriadehoy.com/animalito/lottoactivo/resultados/"),
-    ("La Granjita", "https://www.loteriadehoy.com/animalito/lagranjita/resultados/"),
-    ("Guácharo Activo", "https://www.loteriadehoy.com/animalito/guacharoactivo/resultados/"),
-]
+SOURCES = {
+    "Lotto Activo": [
+        "https://www.loteriadehoy.com/animalito/lottoactivo/resultados/",
+        "https://www.lottoresultados.com/resultados/animalitos/lotto-activo",
+        "https://www.lottoactivo.com/resultados/lotto_activo/",
+    ],
+    "La Granjita": [
+        "https://www.loteriadehoy.com/animalito/lagranjita/resultados/",
+        "https://1000resultados.com/resultados/la-granjita/",
+        "https://www.lottoresultados.com/resultados/animalitos/la-granjita",
+    ],
+    "Guácharo Activo": [
+        "https://www.loteriadehoy.com/animalito/guacharoactivo/resultados/",
+        "https://www.lottoresultados.com/resultados/animalitos/guacharo-activo",
+        "https://guacharoactivo.com.ve/",
+    ],
+}
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; RAPronosticosBot/1.0)"
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "es-VE,es-419;q=0.9,es;q=0.8,en;q=0.7",
+    "Referer": "https://www.google.com/",
+    "Upgrade-Insecure-Requests": "1",
+    "Cache-Control": "no-cache",
 }
 
 _lock = threading.Lock()
@@ -63,6 +84,7 @@ _state = {
     "updated_at": None,
     "draws": [],
     "last_error": None,
+    "last_source": {},
 }
 
 
@@ -116,17 +138,18 @@ def _save_cache():
         pass
 
 
-def fetch_lottery(lottery_name: str, url: str, date_iso: str):
-    resp = requests.get(url, headers=HEADERS, timeout=20)
+def fetch_lottery_from_url(lottery_name: str, url: str, date_iso: str, session: requests.Session):
+    resp = session.get(url, headers=HEADERS, timeout=20)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
     text = soup.get_text("\n", strip=True)
     # Busca patrones tipo "35 Jirafa ... 08:00 AM"
     results = []
+    seen_times = set()
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     for i, ln in enumerate(lines):
         m_time = _to_24h(ln)
-        if not m_time:
+        if not m_time or m_time in seen_times:
             continue
         window = " ".join(lines[max(0, i - 3):i])
         m_num = re.search(r"\b(00|[0-9]{1,2})\b", window)
@@ -135,6 +158,7 @@ def fetch_lottery(lottery_name: str, url: str, date_iso: str):
         num = _norm_num(m_num.group(1))
         if num not in ANIMALES:
             continue
+        seen_times.add(m_time)
         results.append({
             "lottery": lottery_name,
             "date": date_iso,
@@ -145,17 +169,34 @@ def fetch_lottery(lottery_name: str, url: str, date_iso: str):
     return results
 
 
+def fetch_lottery(lottery_name: str, urls: list, date_iso: str, session: requests.Session):
+    url_errors = []
+    for url in urls:
+        try:
+            res = fetch_lottery_from_url(lottery_name, url, date_iso, session)
+            if res:
+                return res, url, None
+            url_errors.append(f"{url}: sin coincidencias")
+        except Exception as exc:
+            url_errors.append(f"{url}: {exc}")
+    return [], None, " | ".join(url_errors)
+
+
 def refresh_draws():
     now_ve = datetime.now(VE_TZ)
     date_iso = now_ve.strftime("%Y-%m-%d")
     collected = []
     errors = []
+    sources_used = {}
 
-    for lot_name, url in SOURCES:
-        try:
-            collected.extend(fetch_lottery(lot_name, url, date_iso))
-        except Exception as exc:
-            errors.append(f"{lot_name}: {exc}")
+    session = requests.Session()
+    for lot_name, urls in SOURCES.items():
+        res, used_url, err = fetch_lottery(lot_name, urls, date_iso, session)
+        if res:
+            collected.extend(res)
+            sources_used[lot_name] = used_url
+        else:
+            errors.append(f"{lot_name}: {err}")
 
     with _lock:
         merged = {
@@ -171,6 +212,8 @@ def refresh_draws():
         )
         _state["updated_at"] = now_ve.isoformat()
         _state["last_error"] = "; ".join(errors) if errors else None
+        if sources_used:
+            _state["last_source"].update(sources_used)
         _save_cache()
 
 
@@ -190,6 +233,7 @@ def health():
             "ok": True,
             "total_draws": len(_state["draws"]),
             "updated_at": _state["updated_at"],
+            "last_source": _state["last_source"],
             "last_error": _state["last_error"],
         })
 
@@ -212,6 +256,7 @@ def api_actualizar():
             "ok": True,
             "updated_at": _state["updated_at"],
             "count": len(_state["draws"]),
+            "last_source": _state["last_source"],
             "last_error": _state["last_error"],
         })
 
