@@ -193,7 +193,7 @@ def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str
             "lottery": lottery_name,
             "date": date_iso,
             "time": m_time,
-            "animal": ANIMALS[num],
+            "animal": ANIMALES[num],
             "num": num,
         })
         return True
