@@ -195,6 +195,10 @@ def fetch_lottery_from_url(lottery_name: str, url: str, date_iso: str):
         m_time = _to_24h(ln)
         if not m_time or m_time in seen_times:
             continue
+        # Ignorar horas futuras que aún no han jugado hoy en Venezuela
+        now_ve_hhmm = datetime.now(VE_TZ).strftime("%H:%M")
+        if date_iso == datetime.now(VE_TZ).strftime("%Y-%m-%d") and m_time > now_ve_hhmm:
+            continue
         window_before = " ".join(lines[max(0, i - 3):i + 1])
         window_after = " ".join(lines[i:min(len(lines), i + 4)])
         num = _extract_animal_num(window_before, lottery_name) or _extract_animal_num(window_after, lottery_name)
