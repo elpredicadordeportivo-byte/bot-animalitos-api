@@ -164,62 +164,67 @@ def _extract_exact_animal(block_text: str, lottery_name: str):
 
 def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str):
     """
-    Parser EXACTO para las tarjetas reales:
-      <div class="counter-wrapper">
-        <span class="info ...">11 Gato</span>
-        <span class="info2 horario">12:00 PM</span>
-      </div>
-    Empareja únicamente el span.info y span.horario de la MISMA tarjeta.
+    Parser flexible y estricto para lottoresultados.com:
+      1) Intenta primero div.counter-wrapper (span.info + span.horario).
+      2) Si la página sirve otra variante HTML sin counter-wrapper (has_cw=False),
+         busca bloques pequeños (col-6, card, div, li, tr, a) que contengan
+         EXACTAMENTE una hora AM/PM y un único animal válido.
     """
     soup = BeautifulSoup(html, "html.parser")
     results = []
     seen_times = set()
 
-    # 1) Selector exacto verificado desde la página real
-    cards = soup.select("div.counter-wrapper")
-    for card in cards:
-        info_el = card.select_one("span.info")
-        time_el = card.select_one("span.horario") or card.select_one("span.info2")
-        if not info_el or not time_el:
-            continue
-        info_txt = info_el.get_text(" ", strip=True)
-        time_txt = time_el.get_text(" ", strip=True)
+    def _try_add(info_txt: str, time_txt: str):
         m_time = _to_24h(time_txt)
         if not m_time or m_time in seen_times or m_time > now_hhmm:
-            continue
-        # Leer número al inicio de "11 Gato"
-        m_num = re.match(r"^(00|[0-9]{1,2})\b", info_txt)
+            return False
+        m_num = re.match(r"^(00|[0-9]{1,2})\b", info_txt.strip())
+        num = None
         if m_num:
-            num = _norm_num(m_num.group(1))
-            if not _valid_for_lottery(num, lottery_name):
-                num = None
-        else:
+            cand = _norm_num(m_num.group(1))
+            if _valid_for_lottery(cand, lottery_name):
+                num = cand
+        if not num:
             num = _extract_exact_animal(info_txt, lottery_name)
         if not num:
-            continue
+            return False
         seen_times.add(m_time)
         results.append({
             "lottery": lottery_name,
             "date": date_iso,
             "time": m_time,
+            "animal": ANIMALS[num],
             "num": num,
-            "animal": ANIMALES[num],
         })
+        return True
 
-    results.sort(key=lambda x: x["time"])
+    # 1) Selector exacto counter-wrapper
+    for card in soup.select("div.counter-wrapper"):
+        info_el = card.select_one("span.info")
+        time_el = card.select_one("span.horario") or card.select_one("span.info2")
+        if info_el and time_el:
+            _try_add(info_el.get_text(" ", strip=True), time_el.get_text(" ", strip=True))
+
+    if results:
+        results.sort(key=lambda r: r["time"])
+        return results
+
+    # 2) Fallback: bloques pequeños que tengan una sola hora AM/PM y un solo animal válido
+    time_re = re.compile(r"\b(0?[1-9]|1[0-2]):([0-5][0-9])\s*(AM|PM|a\.m\.|p\.m\.)", re.I)
+    for el in soup.find_all(["div", "li", "tr", "article", "section", "a"]):
+        txt = el.get_text(" ", strip=True)
+        if not txt or len(txt) > 90:
+            continue
+        times = time_re.findall(txt)
+        if len(times) != 1:
+            continue
+        raw_time = f"{times[0][0]}:{times[0][1]} {times[0][2]}"
+        # Quitar la hora del texto antes de buscar el animal
+        info_only = time_re.sub(" ", txt).strip()
+        _try_add(info_only, raw_time)
+
+    results.sort(key=lambda r: r["time"])
     return results
-
-
-def _load_cache():
-    if os.path.exists(CACHE_FILE):
-        try:
-            with open(CACHE_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict) and isinstance(data.get("draws"), list):
-                _state["draws"] = data["draws"]
-                _state["updated_at"] = data.get("updated_at")
-        except Exception as exc:
-            _log(f"Error cargando cache: {exc}")
 
 
 def _save_cache():
@@ -241,7 +246,7 @@ def fetch_lottery(lottery_name: str, urls: list, date_iso: str, now_hhmm: str):
             resp = requests.get(url, headers=HEADERS, timeout=(3, 5))
             resp.raise_for_status()
             res = _parse_strict_dom(resp.text, lottery_name, date_iso, now_hhmm)
-            _log(f"STRICT {lottery_name} ({url}): HTTP {resp.status_code}, {len(res)} verificados, len={len(resp.text)}, has_cw={'counter-wrapper' in resp.text}, has_gato={'Gato' in resp.text}")
+            _log(f"STRICT {lottery_name} ({url}): HTTP {resp.status_code}, {len(res)} verificados, len={len(resp.text)}, has_cw={'counter-wrapper' in resp.text}, title={resp.text[:120].replace(chr(10),' ')}")
             if res:
                 return lottery_name, res, url, None
             url_errors.append(f"{url}: 0 coincidencias estrictas")
