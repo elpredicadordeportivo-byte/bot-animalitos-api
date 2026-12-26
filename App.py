@@ -231,6 +231,20 @@ def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str
     return results
 
 
+def _load_cache():
+    try:
+        if os.path.exists(CACHE_FILE):
+            with open(CACHE_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            with _lock:
+                _state["updated_at"] = data.get("updated_at")
+                draws = data.get("draws")
+                if isinstance(draws, list):
+                    _state["draws"] = draws
+    except Exception as exc:
+        _log(f"Error cargando cache: {exc}")
+
+
 def _save_cache():
     try:
         with open(CACHE_FILE, "w", encoding="utf-8") as f:
