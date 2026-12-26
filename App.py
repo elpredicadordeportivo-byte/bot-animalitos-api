@@ -49,11 +49,6 @@ ANIMALES = {
     "67": "Avestruz", "68": "Jaguar", "69": "Conejo", "70": "Bisonte",
     "71": "Guacamaya", "72": "Gorila", "73": "Hipopótamo", "74": "Turpial",
     "75": "Guácharo",
-    "76": "Tuqueque", "77": "Hiena", "78": "Mapache", "79": "Gusano",
-    "80": "Pingüino", "83": "Búho", "84": "Koala", "85": "Mosca",
-    "86": "Piojo", "89": "Erizo de Mar", "90": "Calamar", "91": "Flamenco",
-    "93": "Abeja", "94": "Pulga", "95": "Cardenal", "96": "Murciélago",
-    "97": "Langosta", "98": "Rinoceronte", "99": "Guacharín",
 }
 
 def _strip_accents(s: str) -> str:
@@ -69,35 +64,21 @@ MAX_NUM_BY_LOTTERY = {
     "Lotto Activo": 36,
     "La Granjita": 36,
     "Guácharo Activo": 75,
-    "Centena Animalitos": 36,
-    "Centena Plus": 99,
-    "Selva Plus": 99,
+    "Lotto Chaima": 55,
 }
 
-ALL_LOTTERY_KEYS = [
-    "lotto activo",
-    "la granjita",
-    "guacharo activo",
-    "centena animalitos",
-    "centena plus",
-    "selva plus",
-]
-
 SOURCES = {
-    "Lotto Activo": ["https://lotoven.com/animalitos/"],
-    "La Granjita": ["https://lotoven.com/animalitos/"],
-    "Guácharo Activo": ["https://lotoven.com/animalitos/"],
-    "Centena Animalitos": [
-        "https://lotoven.com/animalitos/",
-        "https://lotoven.com/animalito/centenaanimalitos/resultados/",
+    "Lotto Activo": [
+        "https://www.lottoresultados.com/resultados/animalitos/lotto-activo",
     ],
-    "Centena Plus": [
-        "https://lotoven.com/animalitos/",
-        "https://lotoven.com/animalito/centenaplus/resultados/",
+    "La Granjita": [
+        "https://www.lottoresultados.com/resultados/animalitos/la-granjita",
     ],
-    "Selva Plus": [
-        "https://lotoven.com/animalitos/",
-        "https://lotoven.com/animalito/selvaplus/resultados/",
+    "Guácharo Activo": [
+        "https://www.lottoresultados.com/resultados/animalitos/guacharo-activo",
+    ],
+    "Lotto Chaima": [
+        "https://ianimalitos.com/index.php",
     ],
 }
 
@@ -140,14 +121,11 @@ def _norm_num(raw: str) -> str:
 
 
 def _valid_for_lottery(num: str, lottery_name: str) -> bool:
+    if num not in ANIMALES:
+        return False
     if num in ("0", "00"):
         return True
-    if not num.isdigit():
-        return False
-    max_n = MAX_NUM_BY_LOTTERY.get(lottery_name, 75)
-    if max_n > 75:
-        return int(num) <= max_n
-    return num in ANIMALES and int(num) <= max_n
+    return int(num) <= MAX_NUM_BY_LOTTERY.get(lottery_name, 75)
 
 
 def _to_24h(text: str):
@@ -167,7 +145,7 @@ def _to_24h(text: str):
 def _clean_lottery_titles(text: str) -> str:
     # Elimina los nombres de las loterías para no confundir "Guácharo Activo" con #75 Guácharo
     cleaned = re.sub(r"gu[aá]charo\s+activo", " ", text, flags=re.I)
-    cleaned = re.sub(r"lotto\s+activo|la\s+granjita|centena\s+animalitos|centena\s+plus|selva\s+plus", " ", cleaned, flags=re.I)
+    cleaned = re.sub(r"lotto\s+activo|la\s+granjita|lotto\s+chaima", " ", cleaned, flags=re.I)
     return cleaned
 
 
@@ -190,42 +168,13 @@ def _extract_exact_animal(block_text: str, lottery_name: str):
 
 def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str):
     """
-    Parser exacto por sección usando BeautifulSoup para https://lotoven.com/animalitos/
-    No mezcla loterías ni incluye El Guacharito Millonario.
+    Parser flexible y estricto para lottoresultados.com:
+      1) Intenta primero div.counter-wrapper (span.info + span.horario).
+      2) Si la página sirve otra variante HTML sin counter-wrapper (has_cw=False),
+         busca bloques pequeños (col-6, card, div, li, tr, a) que contengan
+         EXACTAMENTE una hora AM/PM y un único animal válido.
     """
-    full_soup = BeautifulSoup(html, "html.parser")
-    target_key = _strip_accents(lottery_name)  # "lotto activo", "la granjita", "guacharo activo"
-
-    # Buscar el encabezado exacto de la sección (ej. "Resultados Guacharo Activo")
-    section_root = None
-    for tag in full_soup.find_all(["h1", "h2", "h3", "h4", "h5", "div", "p"]):
-        t = _strip_accents(tag.get_text(" ", strip=True))
-        if t == f"resultados {target_key}" or t == target_key:
-            # Subir al contenedor padre que tenga al menos 1 hora AM/PM
-            cand = tag.parent
-            for _ in range(4):
-                if cand and re.search(r"\b(0?[1-9]|1[0-2]):[0-5][0-9]\s*(AM|PM)\b", cand.get_text(" "), re.I):
-                    # Verificar que no sea el contenedor global con otra lotería
-                    ct = _strip_accents(cand.get_text(" "))
-                    if sum(1 for k in ALL_LOTTERY_KEYS if f"resultados {k}" in ct) <= 1:
-                        section_root = cand
-                        break
-                if cand:
-                    cand = cand.parent
-            if section_root:
-                break
-
-    if not section_root:
-        # Fallback: buscar cualquier elemento que empiece con "Resultados <lottery_name>"
-        for tag in full_soup.find_all(["div", "section"]):
-            t = _strip_accents(tag.get_text(" ", strip=True))
-            if len(t) < 2500 and f"resultados {target_key}" in t and sum(1 for k in ALL_LOTTERY_KEYS if f"resultados {k}" in t) == 1:
-                section_root = tag
-                break
-
-    if not section_root:
-        return []
-
+    soup = BeautifulSoup(html, "html.parser")
     results = []
     seen_times = set()
 
@@ -244,21 +193,29 @@ def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str
         if not num:
             return False
         seen_times.add(m_time)
-        animal_label = ANIMALES.get(num)
-        if not animal_label:
-            cleaned_info = re.sub(r"^(00|[0-9]{1,2})\b", "", _clean_lottery_titles(info_txt)).strip(" -–:|")
-            animal_label = cleaned_info.title() if cleaned_info else f"#{num}"
         results.append({
             "lottery": lottery_name,
             "date": date_iso,
             "time": m_time,
-            "animal": animal_label,
+            "animal": ANIMALS[num],
             "num": num,
         })
         return True
 
-    time_re = re.compile(r"\b(0?[1-9]|1[0-2]):([0-5][0-9])\s*(AM|PM|a\.m\.|p\.m\.)", re.I)
-    for el in section_root.find_all(["div", "li", "tr", "article", "section", "a"]):
+    # 1) Selector exacto counter-wrapper
+    for card in soup.select("div.counter-wrapper"):
+        info_el = card.select_one("span.info")
+        time_el = card.select_one("span.horario") or card.select_one("span.info2")
+        if info_el and time_el:
+            _try_add(info_el.get_text(" ", strip=True), time_el.get_text(" ", strip=True))
+
+    if results:
+        results.sort(key=lambda r: r["time"])
+        return results
+
+    # 2) Fallback: bloques pequeños que tengan una sola hora AM/PM y un solo animal válido
+    time_re = re.compile(r"\b(0?[1-9]|1[0-2]):([0-5][0-9])\s*(AM|PM|a\.m\.|p\.m\.)\b", re.I)
+    for el in soup.find_all(["div", "li", "tr", "article", "section", "a"]):
         txt = el.get_text(" ", strip=True)
         if not txt or len(txt) > 90:
             continue
@@ -266,24 +223,12 @@ def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str
         if len(times) != 1:
             continue
         raw_time = f"{times[0][0]}:{times[0][1]} {times[0][2]}"
+        # Quitar la hora del texto antes de buscar el animal
         info_only = time_re.sub(" ", txt).strip()
         _try_add(info_only, raw_time)
 
     results.sort(key=lambda r: r["time"])
     return results
-
-
-def _load_cache():
-    try:
-        if os.path.exists(CACHE_FILE):
-            with open(CACHE_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict) and data.get("draws"):
-                _state["draws"] = data["draws"]
-                _state["updated_at"] = data.get("updated_at")
-                _log(f"Cache cargado: {len(_state['draws'])} sorteos")
-    except Exception as exc:
-        _log(f"Error cargando cache: {exc}")
 
 
 def _save_cache():
@@ -333,7 +278,7 @@ def refresh_draws():
     sources_used = {}
 
     try:
-        with ThreadPoolExecutor(max_workers=3) as executor:
+        with ThreadPoolExecutor(max_workers=4) as executor:
             futures = [
                 executor.submit(fetch_lottery, lot_name, urls, date_iso, now_hhmm)
                 for lot_name, urls in SOURCES.items()
