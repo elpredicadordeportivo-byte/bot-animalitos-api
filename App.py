@@ -382,6 +382,56 @@ def _save_cache():
         _log(f"Error guardando cache: {exc}")
 
 
+def _parse_lotoven_historial(html: str, lottery_name: str, date_iso: str, now_hhmm: str):
+    """
+    Parser exacto para las tablas de historial de lotoven.com:
+      <tr>
+        <td class="white">08:00 AM</td>
+        <td><img src="/dist/animals_img/Bufalo_38.webp"><p>Bufalo</p></td>
+        ...
+      </tr>
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    results = []
+    seen_times = set()
+    for tr in soup.select("tbody tr"):
+        tds = tr.find_all("td")
+        if len(tds) < 2:
+            continue
+        time_txt = tds[0].get_text(" ", strip=True)
+        m_time = _to_24h(time_txt)
+        if not m_time or m_time in seen_times or m_time > now_hhmm:
+            continue
+        if lottery_name in ("Lotto Activo", "La Granjita", "Guácharo Activo") and not m_time.endswith(":00"):
+            continue
+        cell = tds[1]
+        num = None
+        img = cell.find("img")
+        if img and img.get("src"):
+            m_src = re.search(r"_(\d{1,2})\.webp", img["src"], re.I)
+            if m_src:
+                cand = _norm_num(m_src.group(1))
+                if _valid_for_lottery(cand, lottery_name):
+                    num = cand
+        p_el = cell.find("p")
+        animal_txt = p_el.get_text(" ", strip=True) if p_el else cell.get_text(" ", strip=True)
+        if not num and animal_txt:
+            num = _extract_exact_animal(animal_txt, lottery_name)
+        animal_name = ANIMALS.get(num, animal_txt) if num else animal_txt
+        if not animal_name or len(animal_name) < 2:
+            continue
+        seen_times.add(m_time)
+        results.append({
+            "lottery": lottery_name,
+            "date": date_iso,
+            "time": m_time,
+            "animal": animal_name,
+            "num": num or "?",
+        })
+    results.sort(key=lambda r: r["time"])
+    return results
+
+
 def fetch_lottery(lottery_name: str, urls: list, date_iso: str, now_hhmm: str):
     url_errors = []
     for raw_url in urls:
@@ -389,7 +439,10 @@ def fetch_lottery(lottery_name: str, urls: list, date_iso: str, now_hhmm: str):
         try:
             resp = requests.get(url, headers=HEADERS, timeout=(3, 5))
             resp.raise_for_status()
-            res = _parse_strict_dom(resp.text, lottery_name, date_iso, now_hhmm)
+            if "lotoven.com" in url:
+                res = _parse_lotoven_historial(resp.text, lottery_name, date_iso, now_hhmm)
+            else:
+                res = _parse_strict_dom(resp.text, lottery_name, date_iso, now_hhmm)
             _log(f"STRICT {lottery_name} ({url}): HTTP {resp.status_code}, {len(res)} verificados, len={len(resp.text)}")
             if len(res) == 0 and "lotoven.com" in url:
                 m_dbg = re.search(r"(08:00|09:00|10:00|Bufalo|Turpial|Caracol)", resp.text, re.I)
