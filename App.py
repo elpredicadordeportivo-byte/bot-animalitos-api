@@ -175,6 +175,7 @@ SOURCES = {
         "https://www.lottoresultados.com/resultados/animalitos/la-granjita",
     ],
     "Guácharo Activo": [
+        "https://lotoven.com/animalitos/",
         "https://www.lottoresultados.com/resultados/animalitos/guacharo-activo",
     ],
     "Lotto Chaima": [
