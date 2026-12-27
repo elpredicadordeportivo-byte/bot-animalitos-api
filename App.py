@@ -65,6 +65,7 @@ MAX_NUM_BY_LOTTERY = {
     "La Granjita": 36,
     "Guácharo Activo": 75,
     "Lotto Chaima": 55,
+    "Guacharito": 99,
 }
 
 SOURCES = {
@@ -78,6 +79,9 @@ SOURCES = {
         "https://www.lottoresultados.com/resultados/animalitos/guacharo-activo",
     ],
     "Lotto Chaima": [
+        "https://ianimalitos.com/index.php",
+    ],
+    "Guacharito": [
         "https://ianimalitos.com/index.php",
     ],
 }
