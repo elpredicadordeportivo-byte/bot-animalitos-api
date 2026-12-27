@@ -331,11 +331,18 @@ def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str
         results.sort(key=lambda r: r["time"])
         return results
 
-    # 2) Fallback: bloques pequeños que tengan una sola hora AM/PM y un solo animal válido
+    # 2) Fallback mejorado (compatible con lotoven.com historial y lottoresultados.com)
     time_re = re.compile(r"\b(0?[1-9]|1[0-2]):([0-5][0-9])\s*(AM|PM|a\.m\.|p\.m\.)\b", re.I)
-    for el in soup.find_all(["div", "li", "tr", "article", "section", "a"]):
-        txt = el.get_text(" ", strip=True)
-        if not txt or len(txt) > 90:
+    for el in soup.find_all(["div", "li", "tr", "td", "article", "section", "a"]):
+        # Combinar texto visible + alt/title de imágenes internas (muy usado en lotoven.com)
+        parts = [el.get_text(" ", strip=True)]
+        for img in el.find_all("img"):
+            if img.get("alt"):
+                parts.append(img.get("alt").strip())
+            if img.get("title"):
+                parts.append(img.get("title").strip())
+        txt = " ".join(x for x in parts if x)
+        if not txt or len(txt) > 220:
             continue
         times = time_re.findall(txt)
         if len(times) != 1:
