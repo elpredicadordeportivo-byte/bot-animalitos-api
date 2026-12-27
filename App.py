@@ -444,7 +444,7 @@ def fetch_lottery(lottery_name: str, urls: list, date_iso: str, now_hhmm: str):
             else:
                 res = _parse_strict_dom(resp.text, lottery_name, date_iso, now_hhmm)
             _log(f"STRICT {lottery_name} ({url}): HTTP {resp.status_code}, {len(res)} verificados, len={len(resp.text)}")
-            if len(res) == 0 and "lotoven.com" in url:
+            if len(res) == 0 and ("lotoven.com" in url or "loteriadehoy.com" in url):
                 m_dbg = re.search(r"(08:00|09:00|10:00|Bufalo|Turpial|Caracol)", resp.text, re.I)
                 if m_dbg:
                     s_i = max(0, m_dbg.start() - 120)
