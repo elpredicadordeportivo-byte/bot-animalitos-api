@@ -182,10 +182,10 @@ SOURCES = {
         "https://www.lottoresultados.com/resultados/animalitos/guacharo-activo",
     ],
     "Lotto Chaima": [
-        "https://ianimalitos.com/index.php",
+        "https://loteriadehoy.com/animalito/lotochaima/historico/{date_iso}/{date_iso}/",
     ],
     "Guacharito": [
-        "https://ianimalitos.com/index.php",
+        "https://lotoven.com/animalito/elguacharitomillonario/historial/{date_iso}/{date_iso}/",
     ],
     "Centena Animalitos": [
         "https://lotoven.com/animalito/centenaanimalitos/historial/{date_iso}/{date_iso}/",
