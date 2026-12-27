@@ -390,7 +390,15 @@ def fetch_lottery(lottery_name: str, urls: list, date_iso: str, now_hhmm: str):
             resp = requests.get(url, headers=HEADERS, timeout=(3, 5))
             resp.raise_for_status()
             res = _parse_strict_dom(resp.text, lottery_name, date_iso, now_hhmm)
-            _log(f"STRICT {lottery_name} ({url}): HTTP {resp.status_code}, {len(res)} verificados, len={len(resp.text)}, has_cw={'counter-wrapper' in resp.text}, title={resp.text[:120].replace(chr(10),' ')}")
+            _log(f"STRICT {lottery_name} ({url}): HTTP {resp.status_code}, {len(res)} verificados, len={len(resp.text)}")
+            if len(res) == 0 and "lotoven.com" in url:
+                m_dbg = re.search(r"(08:00|09:00|10:00|Bufalo|Turpial|Caracol)", resp.text, re.I)
+                if m_dbg:
+                    s_i = max(0, m_dbg.start() - 120)
+                    e_i = min(len(resp.text), m_dbg.end() + 180)
+                    _log(f"LOTOVEN DBG {lottery_name}: {resp.text[s_i:e_i]!r}")
+                else:
+                    _log(f"LOTOVEN DBG {lottery_name}: sin coincidencia, tail={resp.text[-260:]!r}")
             if res:
                 return lottery_name, res, url, None
             url_errors.append(f"{url}: 0 coincidencias estrictas")
