@@ -175,7 +175,6 @@ SOURCES = {
         "https://www.lottoresultados.com/resultados/animalitos/la-granjita",
     ],
     "Guácharo Activo": [
-        "https://lotoven.com/animalitos/",
         "https://www.lottoresultados.com/resultados/animalitos/guacharo-activo",
     ],
     "Lotto Chaima": [
@@ -285,6 +284,8 @@ def _parse_strict_dom(html: str, lottery_name: str, date_iso: str, now_hhmm: str
     def _try_add(info_txt: str, time_txt: str):
         m_time = _to_24h(time_txt)
         if not m_time or m_time in seen_times or m_time > now_hhmm:
+            return False
+        if lottery_name in ("Lotto Activo", "La Granjita", "Guácharo Activo") and not m_time.endswith(":00"):
             return False
         m_num = re.match(r"^(00|[0-9]{1,2})\b", info_txt.strip())
         num = None
