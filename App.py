@@ -172,9 +172,11 @@ MAX_NUM_BY_LOTTERY = {
 
 SOURCES = {
     "Lotto Activo": [
+        "https://lotoven.com/animalito/lottoactivo/historial/{date_iso}/{date_iso}/",
         "https://www.lottoresultados.com/resultados/animalitos/lotto-activo",
     ],
     "La Granjita": [
+        "https://lotoven.com/animalito/lagranjita/historial/{date_iso}/{date_iso}/",
         "https://www.lottoresultados.com/resultados/animalitos/la-granjita",
     ],
     "Guácharo Activo": [
@@ -438,7 +440,7 @@ def fetch_lottery(lottery_name: str, urls: list, date_iso: str, now_hhmm: str):
     for raw_url in urls:
         url = raw_url.format(date_iso=date_iso)
         try:
-            resp = requests.get(url, headers=HEADERS, timeout=(3, 5))
+            resp = requests.get(url, headers=HEADERS, timeout=(5, 10))
             resp.raise_for_status()
             if "lotoven.com" in url:
                 res = _parse_lotoven_historial(resp.text, lottery_name, date_iso, now_hhmm)
@@ -494,11 +496,10 @@ def refresh_draws():
                     errors.append(f"{lot_name}: {err}")
 
         with _lock:
-            # Reemplazar los sorteos de HOY con la nueva lectura estricta
+            # Mantener todos los sorteos ya verificados y fusionar los nuevos de HOY sin borrar los anteriores
             merged = {
                 f"{d['lottery']}|{d['date']}|{d['time']}": d
                 for d in _state["draws"]
-                if d.get("date") != date_iso
             }
             for d in collected:
                 merged[f"{d['lottery']}|{d['date']}|{d['time']}"] = d
@@ -534,7 +535,7 @@ def _bg_loop():
         time.sleep(REFRESH_SECONDS)
 
 
-@app.route("/health")
+@app.route("/health", methods=["GET", "HEAD"])
 def health():
     with _lock:
         return jsonify({
