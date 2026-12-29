@@ -173,19 +173,15 @@ MAX_NUM_BY_LOTTERY = {
 SOURCES = {
     "Lotto Activo": [
         "https://lotoven.com/animalito/lottoactivo/historial/{date_iso}/{date_iso}/",
-        "https://www.lottoresultados.com/resultados/animalitos/lotto-activo",
     ],
     "La Granjita": [
         "https://lotoven.com/animalito/lagranjita/historial/{date_iso}/{date_iso}/",
-        "https://www.lottoresultados.com/resultados/animalitos/la-granjita",
     ],
     "Guácharo Activo": [
         "https://lotoven.com/animalito/guacharoactivo/historial/{date_iso}/{date_iso}/",
-        "https://www.lottoresultados.com/resultados/animalitos/guacharo-activo",
     ],
     "Lotto Chaima": [
         "https://lotoven.com/animalito/lotochaima/historial/{date_iso}/{date_iso}/",
-        "https://www.lottoresultados.com/resultados/animalitos/loto-chaima",
     ],
     "Guacharito": [
         "https://lotoven.com/animalito/elguacharitomillonario/historial/{date_iso}/{date_iso}/",
@@ -418,10 +414,15 @@ def _parse_lotoven_historial(html: str, lottery_name: str, date_iso: str, now_hh
                     num = cand
         p_el = cell.find("p")
         animal_txt = p_el.get_text(" ", strip=True) if p_el else cell.get_text(" ", strip=True)
+        low_txt = animal_txt.lower()
+        if any(bad in low_txt for bad in ("en curso", "pendiente", "esperando", "por salir", "sin resultado")):
+            continue
         if not num and animal_txt:
             num = _extract_exact_animal(animal_txt, lottery_name)
-        animal_name = ANIMALS.get(num, animal_txt) if num else animal_txt
-        if not animal_name or len(animal_name) < 2:
+        if not num:
+            continue
+        animal_name = ANIMALS.get(num)
+        if not animal_name:
             continue
         seen_times.add(m_time)
         results.append({
