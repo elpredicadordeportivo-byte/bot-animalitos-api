@@ -24,7 +24,7 @@ app = Flask(__name__)
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 VE_TZ = timezone(timedelta(hours=-4))
-CACHE_FILE = os.environ.get("CACHE_FILE", "sorteos_cache.json")
+CACHE_FILE = os.environ.get("CACHE_FILE", "sorteos_cache_v2_clean.json")
 REFRESH_SECONDS = int(os.environ.get("REFRESH_SECONDS", "600"))
 STUCK_REFRESH_SECONDS = 90
 
@@ -404,21 +404,24 @@ def _parse_lotoven_historial(html: str, lottery_name: str, date_iso: str, now_hh
         if lottery_name in ("Lotto Activo", "La Granjita", "Guácharo Activo") and not m_time.endswith(":00"):
             continue
         cell = tds[1]
-        num = None
-        img = cell.find("img")
-        if img and img.get("src"):
-            m_src = re.search(r"_(\d{1,2})\.webp", img["src"], re.I)
-            if m_src:
-                cand = _norm_num(m_src.group(1))
-                if _valid_for_lottery(cand, lottery_name):
-                    num = cand
         p_el = cell.find("p")
         animal_txt = p_el.get_text(" ", strip=True) if p_el else cell.get_text(" ", strip=True)
         low_txt = animal_txt.lower()
         if any(bad in low_txt for bad in ("en curso", "pendiente", "esperando", "por salir", "sin resultado")):
             continue
-        if not num and animal_txt:
-            num = _extract_exact_animal(animal_txt, lottery_name)
+        # Prioridad 1: nombre exacto del animal en el texto visible
+        num_txt = _extract_exact_animal(animal_txt, lottery_name) if animal_txt else None
+        # Prioridad 2: imagen .webp únicamente si no hay nombre contradictorio
+        num_img = None
+        img = cell.find("img")
+        if img and img.get("src"):
+            m_src = re.search(r"/([a-z0-9-]+)_(\d{1,2})\.webp", img["src"], re.I)
+            if m_src:
+                cand = _norm_num(m_src.group(2))
+                if _valid_for_lottery(cand, lottery_name):
+                    num_img = cand
+        num = num_txt or num_img
+        # Si ambos existen pero NO coinciden, confiamos en el texto visible (evita falsos #17 Pavo)
         if not num:
             continue
         animal_name = ANIMALS.get(num)
@@ -497,10 +500,12 @@ def refresh_draws():
                     errors.append(f"{lot_name}: {err}")
 
         with _lock:
-            # Mantener todos los sorteos ya verificados y fusionar los nuevos de HOY sin borrar los anteriores
+            # Reemplazar los sorteos de HOY solo para las loterías que devolvieron lectura limpia
+            refreshed_lots = set(sources_used.keys())
             merged = {
                 f"{d['lottery']}|{d['date']}|{d['time']}": d
                 for d in _state["draws"]
+                if not (d.get("date") == date_iso and d.get("lottery") in refreshed_lots)
             }
             for d in collected:
                 merged[f"{d['lottery']}|{d['date']}|{d['time']}"] = d
