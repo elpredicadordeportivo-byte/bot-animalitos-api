@@ -173,27 +173,35 @@ MAX_NUM_BY_LOTTERY = {
 SOURCES = {
     "Lotto Activo": [
         "https://lotoven.com/animalito/lottoactivo/historial/{date_iso}/{date_iso}/",
+        "https://lotoven.com/animalitos/",
     ],
     "La Granjita": [
         "https://lotoven.com/animalito/lagranjita/historial/{date_iso}/{date_iso}/",
+        "https://lotoven.com/animalitos/",
     ],
     "Guácharo Activo": [
         "https://lotoven.com/animalito/guacharoactivo/historial/{date_iso}/{date_iso}/",
+        "https://lotoven.com/animalitos/",
     ],
     "Lotto Chaima": [
         "https://lotoven.com/animalito/lotochaima/historial/{date_iso}/{date_iso}/",
+        "https://lotoven.com/animalitos/",
     ],
     "Guacharito": [
         "https://lotoven.com/animalito/elguacharitomillonario/historial/{date_iso}/{date_iso}/",
+        "https://lotoven.com/animalitos/",
     ],
     "Centena Animalitos": [
         "https://lotoven.com/animalito/centenaanimalitos/historial/{date_iso}/{date_iso}/",
+        "https://lotoven.com/animalitos/",
     ],
     "Centena Plus": [
         "https://lotoven.com/animalito/centenaplus/historial/{date_iso}/{date_iso}/",
+        "https://lotoven.com/animalitos/",
     ],
     "Selva Plus": [
         "https://lotoven.com/animalito/selvaplus/historial/{date_iso}/{date_iso}/",
+        "https://lotoven.com/animalitos/",
     ],
 }
 
@@ -439,6 +447,33 @@ def _parse_lotoven_historial(html: str, lottery_name: str, date_iso: str, now_hh
     return results
 
 
+LOTOVEN_MAIN_TITLES = {
+    "Lotto Activo": r"Resultados\s+Lotto\s+Activo(?!\s*2|\s*RD)",
+    "La Granjita": r"Resultados\s+La\s+Granjita",
+    "Guácharo Activo": r"Resultados\s+Gu[aá]charo\s+Activo",
+    "Lotto Chaima": r"Resultados\s+Lot+o\s+Chaima",
+    "Guacharito": r"Resultados\s+El\s+Guacharito\s+Millonario",
+    "Centena Animalitos": r"Resultados\s+Centena\s+Animalitos",
+    "Centena Plus": r"Resultados\s+Centena\s+Plus",
+    "Selva Plus": r"Resultados\s+Selva\s+Plus",
+}
+
+
+def _parse_lotoven_main(html: str, lottery_name: str, date_iso: str, now_hhmm: str):
+    """Extrae solo el bloque de la lotería desde https://lotoven.com/animalitos/."""
+    title_pat = LOTOVEN_MAIN_TITLES.get(lottery_name)
+    if not title_pat:
+        return []
+    m = re.search(title_pat, html, re.I)
+    if not m:
+        return []
+    start = m.start()
+    rest = html[m.end():]
+    m_next = re.search(r"Resultados\s+(?:Lotto|La\s+Granjita|Gu[aá]charo|El\s+Guacharito|Selva|Centena|Mega|Ruleta|Chance|La-Ricachona|Loto\s+Chaima|Quien\s+Somos)", rest, re.I)
+    section_html = html[start:m.end() + m_next.start()] if m_next else html[start:start + 30000]
+    return _parse_lotoven_historial(section_html, lottery_name, date_iso, now_hhmm)
+
+
 def fetch_lottery(lottery_name: str, urls: list, date_iso: str, now_hhmm: str):
     url_errors = []
     for raw_url in urls:
@@ -446,7 +481,9 @@ def fetch_lottery(lottery_name: str, urls: list, date_iso: str, now_hhmm: str):
         try:
             resp = requests.get(url, headers=HEADERS, timeout=(5, 10))
             resp.raise_for_status()
-            if "lotoven.com" in url:
+            if url.rstrip("/") == "https://lotoven.com/animalitos":
+                res = _parse_lotoven_main(resp.text, lottery_name, date_iso, now_hhmm)
+            elif "lotoven.com" in url:
                 res = _parse_lotoven_historial(resp.text, lottery_name, date_iso, now_hhmm)
             else:
                 res = _parse_strict_dom(resp.text, lottery_name, date_iso, now_hhmm)
