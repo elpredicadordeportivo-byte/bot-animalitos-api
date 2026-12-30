@@ -471,7 +471,7 @@ def _parse_lotoven_main(html: str, lottery_name: str, date_iso: str, now_hhmm: s
     rest = html[m.end():]
     m_next = re.search(r"Resultados\s+(?:Lotto|La\s+Granjita|Gu[aá]charo|El\s+Guacharito|Selva|Centena|Mega|Ruleta|Chance|La-Ricachona|Loto\s+Chaima|Quien\s+Somos)", rest, re.I)
     section_html = html[start:m.end() + m_next.start()] if m_next else html[start:start + 30000]
-    return _parse_lotoven_historial(section_html, lottery_name, date_iso, now_hhmm)
+    return _parse_strict_dom(section_html, lottery_name, date_iso, now_hhmm)
 
 
 def fetch_lottery(lottery_name: str, urls: list, date_iso: str, now_hhmm: str):
