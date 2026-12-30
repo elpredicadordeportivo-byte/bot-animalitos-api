@@ -172,36 +172,36 @@ MAX_NUM_BY_LOTTERY = {
 
 SOURCES = {
     "Lotto Activo": [
-        "https://lotoven.com/animalito/lottoactivo/historial/{date_iso}/{date_iso}/",
         "https://lotoven.com/animalitos/",
+        "https://lotoven.com/animalito/lottoactivo/historial/{date_iso}/{date_iso}/",
     ],
     "La Granjita": [
-        "https://lotoven.com/animalito/lagranjita/historial/{date_iso}/{date_iso}/",
         "https://lotoven.com/animalitos/",
+        "https://lotoven.com/animalito/lagranjita/historial/{date_iso}/{date_iso}/",
     ],
     "Guácharo Activo": [
-        "https://lotoven.com/animalito/guacharoactivo/historial/{date_iso}/{date_iso}/",
         "https://lotoven.com/animalitos/",
+        "https://lotoven.com/animalito/guacharoactivo/historial/{date_iso}/{date_iso}/",
     ],
     "Lotto Chaima": [
-        "https://lotoven.com/animalito/lotochaima/historial/{date_iso}/{date_iso}/",
         "https://lotoven.com/animalitos/",
+        "https://lotoven.com/animalito/lotochaima/historial/{date_iso}/{date_iso}/",
     ],
     "Guacharito": [
-        "https://lotoven.com/animalito/elguacharitomillonario/historial/{date_iso}/{date_iso}/",
         "https://lotoven.com/animalitos/",
+        "https://lotoven.com/animalito/elguacharitomillonario/historial/{date_iso}/{date_iso}/",
     ],
     "Centena Animalitos": [
-        "https://lotoven.com/animalito/centenaanimalitos/historial/{date_iso}/{date_iso}/",
         "https://lotoven.com/animalitos/",
+        "https://lotoven.com/animalito/centenaanimalitos/historial/{date_iso}/{date_iso}/",
     ],
     "Centena Plus": [
-        "https://lotoven.com/animalito/centenaplus/historial/{date_iso}/{date_iso}/",
         "https://lotoven.com/animalitos/",
+        "https://lotoven.com/animalito/centenaplus/historial/{date_iso}/{date_iso}/",
     ],
     "Selva Plus": [
-        "https://lotoven.com/animalito/selvaplus/historial/{date_iso}/{date_iso}/",
         "https://lotoven.com/animalitos/",
+        "https://lotoven.com/animalito/selvaplus/historial/{date_iso}/{date_iso}/",
     ],
 }
 
